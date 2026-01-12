@@ -226,22 +226,6 @@ Resources:
           Value: kadaiac-rds
 
   #----------------------------------------------#
-  # Monitoring Role(Unused)
-  #----------------------------------------------#
-  #MyMonitoringRoleForMyRDSDBInstance:
-  #  Type: AWS::IAM::Role
-  #  Properties:
-  #    AssumeRolePolicyDocument:
-  #      Version: "2012-10-17"
-  #      Statement:
-  #        - Effect: Allow
-  #          Principal:
-  #            Service: monitoring.rds.amazonaws.com
-  #          Action: sts:AssumeRole
-  #    ManagedPolicyArns:
-  #      - arn:aws:iam::aws:policy/service-role/AmazonRDSEnhancedMonitoringRole
-
-  #----------------------------------------------#
   # Target Group
   #----------------------------------------------#
   MyTargetGroup:
