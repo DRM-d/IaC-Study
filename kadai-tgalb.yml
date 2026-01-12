@@ -1,0 +1,299 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Homework Environment of making RDS
+
+#型は拡張機能による予測変換で生成したものをもとに作ったものです
+#そこからChatGPTに値は(学習において)どのような条件でどのようにすべきかを聞きました
+#所々の値についているコメントアウトはAWSのWebサイトでの作成画面でどの部分にあたるかを推定したものです(読んで字の如くの部分は省いています)
+#----------------------------------------------#
+# Resources
+#----------------------------------------------#
+Resources:
+
+  #----------------------------------------------#
+  # VPC
+  #----------------------------------------------#
+  MyVPC:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.0.0.0/16 #IPv4 CIDR ブロック
+      EnableDnsSupport: true #DNS解決を有効化
+      Tags:
+        - Key: Name
+          Value: kadaiac-vpc #追加のタグ
+
+  #----------------------------------------------#
+  # Internet Gateway and Attachment to MyVPC
+  #----------------------------------------------#
+  MyInternetGateway:
+    Type: AWS::EC2::InternetGateway
+
+  MyVPCGatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref MyVPC
+      InternetGatewayId: !Ref MyInternetGateway
+
+  #----------------------------------------------#
+  # Route Table, Route, and Subnet Association
+  #----------------------------------------------#
+  MyPublicRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref MyVPC
+
+  MyPublicRoute:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref MyPublicRouteTable
+      DestinationCidrBlock: 0.0.0.0/0   #送信先
+      GatewayId: !Ref MyInternetGateway #ターゲット
+
+  MySubnetRouteTableAssociation1A:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref MyVPCSubnet1A
+      RouteTableId: !Ref MyPublicRouteTable
+
+  MySubnetRouteTableAssociation1C:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref MyVPCSubnet1C
+      RouteTableId: !Ref MyPublicRouteTable
+
+  #----------------------------------------------#
+  # Subnet(s)
+  #----------------------------------------------#
+  MyVPCSubnet1A:
+    Type: AWS::EC2::Subnet
+    Properties:
+      AvailabilityZone: ap-northeast-1a
+      VpcId: !Ref MyVPC
+      MapPublicIpOnLaunch: true #パブリックIPの自動割り当て
+      CidrBlock: 10.0.1.0/24 #IPv4 VPC CIDR ブロック
+      Tags:
+        - Key: Name
+          Value: kadaiac-subnet-1a #追加のタグ
+
+  MyVPCSubnet1C:
+    Type: AWS::EC2::Subnet
+    Properties:
+      AvailabilityZone: ap-northeast-1c
+      VpcId: !Ref MyVPC
+      MapPublicIpOnLaunch: true #パブリックIPの自動割り当て
+      CidrBlock: 10.0.2.0/24 #IPv4 VPC CIDR ブロック
+      Tags:
+        - Key: Name
+          Value: kadaiac-subnet-1c #追加のタグ
+
+  #----------------------------------------------#
+  # Subnet Group
+  #----------------------------------------------#
+  MyDBSubnetGroupForMyRDSDBInstance:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: Subnet Group for MyRDSDBInstance
+      SubnetIds:
+        - !Ref MyVPCSubnet1A
+        - !Ref MyVPCSubnet1C
+      Tags:
+        - Key: Name
+          Value: kadaiac-subnet-group-for-kadaiac-rds
+
+  #----------------------------------------------#
+  # EC2 Instance
+  #----------------------------------------------#
+  MyEC2Instance:
+    Type: AWS::EC2::Instance
+    Properties:
+      KeyName: awsstudykoki #キーペア名
+      DisableApiTermination: false   #高度な詳細/終了保護
+      ImageId: !Ref LatestAmiId #Amazonマシンイメージ(AMI)
+      InstanceType: t2.micro         #インスタンスタイプ
+      Monitoring: false              #高度な詳細/CloudWatch モニタリングの詳細
+      SubnetId: !Ref MyVPCSubnet1A
+      SecurityGroupIds:
+        - !Ref MySecGroupForMyEC2Instance
+      UserData: !Base64 |
+        #!/bin/bash -ex
+        # put your script here  #高度な詳細/ユーザーデータ - オプション
+      Tags:
+        - Key: Name
+          Value: kadaiac-ec2 #名前とタグ
+
+  #----------------------------------------------#
+  # Security Group for EC2
+  #----------------------------------------------#
+  MySecGroupForMyEC2Instance:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security Group for MyEC2Instance
+      VpcId: !Ref MyVPC
+      SecurityGroupIngress: #インバウンドルール
+        - IpProtocol: tcp   #プロトコル
+          FromPort: 22
+          ToPort: 22        #ポート範囲
+          CidrIp: 0.0.0.0/0
+        - IpProtocol: tcp
+          FromPort: 8080
+          ToPort: 8080
+          CidrIp: 0.0.0.0/0
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+      SecurityGroupEgress: #アウトバウンドルール
+        - IpProtocol: -1
+          CidrIp: 0.0.0.0/0
+      Tags:
+        - Key: Name
+          Value: kadaiac-sg-for-kadaiac-ec2 #タグ - オプション
+
+  #----------------------------------------------#
+  # Security Group for RDS
+  #----------------------------------------------#
+  MySecGroupForMyRDSDBInstance:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security Group for MyRDSDBInstance
+      VpcId: !Ref MyVPC
+      SecurityGroupIngress: #インバウンドルール
+        - IpProtocol: tcp   #プロトコル
+          FromPort: 3306
+          ToPort: 3306      #ポート範囲
+          CidrIp: 0.0.0.0/0
+      SecurityGroupEgress: #アウトバウンドルール
+        - IpProtocol: -1
+          CidrIp: 0.0.0.0/0
+      Tags:
+        - Key: Name
+          Value: kadaiac-sg-for-kadaiac-rds #タグ - オプション
+
+  #----------------------------------------------#
+  # RDS
+  #----------------------------------------------#
+  MyRDSDBInstance:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Delete #削除->再生成がしやすいように
+    Properties:
+      DBInstanceIdentifier: kadaiac-rds #DB インスタンス識別子
+      Engine: mysql #エンジンのタイプ
+      EngineVersion: "8.0.39" #エンジンバージョン
+
+      DBInstanceClass: db.t4g.micro
+      DBName: kadaiac
+      MasterUsername: root
+      MasterUserPassword: !Ref DBMasterPassword #(のちに手動入力)
+
+      AllocatedStorage: 20  #ストレージ割り当て
+      StorageType: gp3  #ストレージタイプ
+      #Iops: 3000 #プロビジョンド IOPS
+      StorageEncrypted: true
+      MaxAllocatedStorage: 1000 #最大ストレージしきい値
+
+      Port: 3306
+      MultiAZ: false
+      AvailabilityZone: ap-northeast-1a
+      PubliclyAccessible: false #パブリックアクセス
+
+      BackupRetentionPeriod: 7 #バックアップ保持期間
+      PreferredBackupWindow: 18:00-19:00 #バックアップウィンドウ
+      PreferredMaintenanceWindow: sun:19:00-sun:20:00 #メンテナンスウィンドウ
+
+      AllowMajorVersionUpgrade: true
+      AutoMinorVersionUpgrade: false
+
+      #CharacterSetName: utf8mb4
+
+      DBSubnetGroupName: !Ref MyDBSubnetGroupForMyRDSDBInstance #DB サブネットグループ
+
+      MonitoringInterval: 0 #OS メトリクスの詳細度 初級編では値は60
+      #MonitoringRoleArn: !GetAtt MyMonitoringRoleForMyRDSDBInstance.Arn #OS メトリクスのモニタリングロール
+      EnableCloudwatchLogsExports: # ログのエクスポート
+        - audit
+        - error
+        - general
+        - iam-db-auth-error
+        - slowquery
+
+      KmsKeyId: alias/aws/rds #KMS キー ID
+      OptionGroupName: default:mysql-8-0 #オプショングループ
+
+      VPCSecurityGroups:
+        - !Ref MySecGroupForMyRDSDBInstance #VPC セキュリティグループ (ファイアウォール)
+
+      Tags:
+        - Key: Name
+          Value: kadaiac-rds
+
+  #----------------------------------------------#
+  # Monitoring Role(Unused)
+  #----------------------------------------------#
+  #MyMonitoringRoleForMyRDSDBInstance:
+  #  Type: AWS::IAM::Role
+  #  Properties:
+  #    AssumeRolePolicyDocument:
+  #      Version: "2012-10-17"
+  #      Statement:
+  #        - Effect: Allow
+  #          Principal:
+  #            Service: monitoring.rds.amazonaws.com
+  #          Action: sts:AssumeRole
+  #    ManagedPolicyArns:
+  #      - arn:aws:iam::aws:policy/service-role/AmazonRDSEnhancedMonitoringRole
+
+  #----------------------------------------------#
+  # Target Group
+  #----------------------------------------------#
+  MyTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: kadaiac-tg
+      VpcId: !Ref MyVPC
+      Protocol: HTTP
+      Port: 80
+      TargetType: instance #ターゲットの種類
+      HealthCheckProtocol: HTTP
+      HealthCheckPath: /
+      Targets:
+        - Id: !Ref MyEC2Instance
+          Port: 8080
+      HealthCheckTimeoutSeconds: 5 #タイムアウト
+      HealthCheckIntervalSeconds: 30 #間隔
+      UnhealthyThresholdCount: 2 #非正常のしきい値
+
+  #----------------------------------------------#
+  # Load Balancer and Listener
+  #----------------------------------------------#
+  MyAppLoadBalancer:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Name: kadaiac-apploadbalancer
+      Scheme: internet-facing #スキーム
+      Type: application
+      Subnets:
+        - !Ref MyVPCSubnet1A
+        - !Ref MyVPCSubnet1C
+      SecurityGroups:
+        - !Ref MySecGroupForMyEC2Instance
+
+  MyListenerHTTP80:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref MyAppLoadBalancer
+      Port: 80
+      Protocol: HTTP
+      DefaultActions:
+        - Type: forward
+          TargetGroupArn: !Ref MyTargetGroup
+
+#----------------------------------------------#
+# Parameters
+#----------------------------------------------#
+Parameters:
+  DBMasterPassword:
+    Type: String
+    NoEcho: true
+
+  LatestAmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
