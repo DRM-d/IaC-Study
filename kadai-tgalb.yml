@@ -1,5 +1,22 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: Homework Environment of making RDS
+#----------------------------------------------#
+# Parameters
+#----------------------------------------------#
+Parameters:
+  DBMasterPassword:
+    Type: String
+    NoEcho: true
+
+  YourGlobalIpForSsh:
+    Type: String
+    AllowedPattern: ^(\d{1,3}\.){3}\d{1,3}/32$
+    Description: IPv4,CIDR/32
+    NoEcho: false
+
+  LatestAmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
 
 #型は拡張機能による予測変換で生成したものをもとに作ったものです
 #そこからChatGPTに値は(学習において)どのような条件でどのようにすべきかを聞きました
@@ -94,7 +111,7 @@ Resources:
       DBSubnetGroupDescription: Subnet Group for MyRDSDBInstance
       SubnetIds:
         - !Ref MyVPCSubnet1A
-        - !Ref MyVPCSubnet1C
+        - !Ref MyVPCSubnet1C #TODO:プライベートサブネットに置く:EC2のパブIPができない 講師にプライベートかパブリックか聞いてくる
       Tags:
         - Key: Name
           Value: kadaiac-subnet-group-for-kadaiac-rds
@@ -105,6 +122,7 @@ Resources:
   MyEC2Instance:
     Type: AWS::EC2::Instance
     Properties:
+      #AssociatePublicIpAddress: true #パブリック IP の自動割り当て
       KeyName: awsstudykoki #キーペア名
       DisableApiTermination: false   #高度な詳細/終了保護
       ImageId: !Ref LatestAmiId #Amazonマシンイメージ(AMI)
@@ -121,8 +139,9 @@ Resources:
           Value: kadaiac-ec2 #名前とタグ
 
   #----------------------------------------------#
-  # Security Group for EC2
+  # Security Groups
   #----------------------------------------------#
+  # for EC2
   MySecGroupForMyEC2Instance:
     Type: AWS::EC2::SecurityGroup
     Properties:
@@ -132,7 +151,7 @@ Resources:
         - IpProtocol: tcp   #プロトコル
           FromPort: 22
           ToPort: 22        #ポート範囲
-          CidrIp: 0.0.0.0/0
+          CidrIp: !Ref YourGlobalIpForSsh #(グローバルIP)
         - IpProtocol: tcp
           FromPort: 8080
           ToPort: 8080
@@ -148,9 +167,7 @@ Resources:
         - Key: Name
           Value: kadaiac-sg-for-kadaiac-ec2 #タグ - オプション
 
-  #----------------------------------------------#
-  # Security Group for RDS
-  #----------------------------------------------#
+  # for RDS
   MySecGroupForMyRDSDBInstance:
     Type: AWS::EC2::SecurityGroup
     Properties:
@@ -168,12 +185,31 @@ Resources:
         - Key: Name
           Value: kadaiac-sg-for-kadaiac-rds #タグ - オプション
 
+  # for App Load Balancer
+  MySecGroupForMyAppLoadBalancer:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security Group for MyAppLoadBalancer
+      VpcId: !Ref MyVPC
+      SecurityGroupIngress: #インバウンドルール
+        - IpProtocol: tcp   #プロトコル
+          FromPort: 80
+          ToPort: 80      #ポート範囲
+          CidrIp: 0.0.0.0/0
+      SecurityGroupEgress: #アウトバウンドルール
+        - IpProtocol: -1
+          CidrIp: 0.0.0.0/0
+      Tags:
+        - Key: Name
+          Value: kadaiac-sg-for-kadaiac-apploadbalancer #タグ - オプション
+
   #----------------------------------------------#
   # RDS
   #----------------------------------------------#
   MyRDSDBInstance:
     Type: AWS::RDS::DBInstance
-    DeletionPolicy: Delete #削除->再生成がしやすいように
+    DeletionPolicy: Delete #実務ではRetainにする
+    UpdateReplacePolicy: Delete #実務ではRetainにする
     Properties:
       DBInstanceIdentifier: kadaiac-rds #DB インスタンス識別子
       Engine: mysql #エンジンのタイプ
@@ -258,7 +294,7 @@ Resources:
         - !Ref MyVPCSubnet1A
         - !Ref MyVPCSubnet1C
       SecurityGroups:
-        - !Ref MySecGroupForMyEC2Instance
+        - !Ref MySecGroupForMyAppLoadBalancer
 
   MyListenerHTTP80:
     Type: AWS::ElasticLoadBalancingV2::Listener
@@ -269,15 +305,3 @@ Resources:
       DefaultActions:
         - Type: forward
           TargetGroupArn: !Ref MyTargetGroup
-
-#----------------------------------------------#
-# Parameters
-#----------------------------------------------#
-Parameters:
-  DBMasterPassword:
-    Type: String
-    NoEcho: true
-
-  LatestAmiId:
-    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
-    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
