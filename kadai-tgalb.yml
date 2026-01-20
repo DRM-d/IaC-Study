@@ -104,27 +104,27 @@ Resources:
           Value: kadaiac-public-subnet-1c #追加のタグ
 
   #Private
-  #  MyVPCPrivateSubnet1A:
-  #    Type: AWS::EC2::Subnet
-  #    Properties:
-  #      AvailabilityZone: ap-northeast-1a
-  #      VpcId: !Ref MyVPC
-  #      MapPublicIpOnLaunch: false #パブリックIPの自動割り当て
-  #      CidrBlock: 10.0.11.0/24 #IPv4 VPC CIDR ブロック
-  #      Tags:
-  #        - Key: Name
-  #          Value: kadaiac-private-subnet-1a #追加のタグ
-  #
-  #  MyVPCPrivateSubnet1C:
-  #    Type: AWS::EC2::Subnet
-  #    Properties:
-  #      AvailabilityZone: ap-northeast-1c
-  #      VpcId: !Ref MyVPC
-  #      MapPublicIpOnLaunch: false #パブリックIPの自動割り当て
-  #      CidrBlock: 10.0.12.0/24 #IPv4 VPC CIDR ブロック
-  #      Tags:
-  #        - Key: Name
-  #          Value: kadaiac-private-subnet-1c #追加のタグ
+  MyVPCPrivateSubnet1A:
+    Type: AWS::EC2::Subnet
+    Properties:
+      AvailabilityZone: ap-northeast-1a
+      VpcId: !Ref MyVPC
+      MapPublicIpOnLaunch: false #パブリックIPの自動割り当て
+      CidrBlock: 10.0.11.0/24 #IPv4 VPC CIDR ブロック
+      Tags:
+        - Key: Name
+          Value: kadaiac-private-subnet-1a #追加のタグ
+
+  MyVPCPrivateSubnet1C:
+    Type: AWS::EC2::Subnet
+    Properties:
+      AvailabilityZone: ap-northeast-1c
+      VpcId: !Ref MyVPC
+      MapPublicIpOnLaunch: false #パブリックIPの自動割り当て
+      CidrBlock: 10.0.12.0/24 #IPv4 VPC CIDR ブロック
+      Tags:
+        - Key: Name
+          Value: kadaiac-private-subnet-1c #追加のタグ
 
   #----------------------------------------------#
   # Subnet Group
@@ -134,8 +134,8 @@ Resources:
     Properties:
       DBSubnetGroupDescription: Subnet Group for MyRDSDBInstance
       SubnetIds:
-        - !Ref MyVPCPublicSubnet1A
-        - !Ref MyVPCPublicSubnet1C #TODO:上のプライベートサブネットを追加
+        - !Ref MyVPCPrivateSubnet1A
+        - !Ref MyVPCPrivateSubnet1C
       Tags:
         - Key: Name
           Value: kadaiac-subnet-group-for-kadaiac-rds
