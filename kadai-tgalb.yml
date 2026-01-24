@@ -151,7 +151,7 @@ Resources:
       DisableApiTermination: false   #高度な詳細/終了保護
       ImageId: !Ref LatestAmiId #Amazonマシンイメージ(AMI)
       InstanceType: t2.micro         #インスタンスタイプ
-      Monitoring: false              #高度な詳細/CloudWatch モニタリングの詳細
+      Monitoring: true              #高度な詳細/CloudWatch モニタリングの詳細
       SubnetId: !Ref MyVPCPublicSubnet1A
       SecurityGroupIds:
         - !Ref MySecGroupForMyEC2Instance
