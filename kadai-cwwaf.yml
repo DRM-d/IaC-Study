@@ -155,9 +155,9 @@ Resources:
       SubnetId: !Ref MyVPCPublicSubnet1A
       SecurityGroupIds:
         - !Ref MySecGroupForMyEC2Instance
-      UserData: !Base64 |
+      UserData: !Base64 | #高度な詳細/ユーザーデータ - オプション
         #!/bin/bash -ex
-        # put your script here  #高度な詳細/ユーザーデータ - オプション
+        # put your script here
       Tags:
         - Key: Name
           Value: kadaiac-ec2 #名前とタグ
@@ -325,3 +325,63 @@ Resources:
       DefaultActions:
         - Type: forward
           TargetGroupArn: !Ref MyTargetGroup
+
+  #----------------------------------------------#
+  # CloudWatch
+  #----------------------------------------------#
+  #Alarm
+  MyAlarmForMyEC2Instance: #前の課題の設定はPeriod:300,Threshold:0.99
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      MetricName: CPUUtilization
+      Namespace: AWS/EC2
+      ComparisonOperator: GreaterThanOrEqualToThreshold #(MetricName)が次の時
+      EvaluationPeriods: 1 #アラームを実行するデータポイント(分母)
+      DatapointsToAlarm: 1 #アラームを実行するデータポイント(分子)
+      Period: 300 #期間(秒)
+      Statistic: Average #統計
+      Threshold: 0.99 #... よりも(%)
+      #AlarmActions: - !Ref (SNS Topic)
+      AlarmDescription: Alarms when kadaiac-ec2's CPU capacity become greater than or equal to 10%
+      AlarmName: kadaiac-cloudwatch-alarm-for-kadaiac-ec2-cpu-greater-than-or-equal-to-threshold
+      Dimensions:
+        - Name: InstanceId
+          Value: !Ref MyEC2Instance
+      #OKActions: #(アラームがOKのとき=復旧したときに起こすアクション)
+
+  #----------------------------------------------#
+  # WAF and Association
+  #----------------------------------------------#
+  #Web ACL
+  MyWebACLForMyAppLoadBalancer:
+    Type: AWS::WAFv2::WebACL
+    Properties:
+      Name: kadaiac-web-acl-for-kadaiac-apploadbalancer
+      Scope: REGIONAL
+      DefaultAction:
+        Allow: { }
+      VisibilityConfig:
+        SampledRequestsEnabled: true
+        CloudWatchMetricsEnabled: true
+        MetricName: kadaiacWebACL
+      Rules:
+        - Name: AWS-AWSManagedRulesCommonRuleSet #Core Rule Set
+          Priority: 0
+          OverrideAction:
+            None: { }
+          Statement:
+            ManagedRuleGroupStatement:
+              VendorName: AWS
+              Name: AWSManagedRulesCommonRuleSet
+          VisibilityConfig:
+            SampledRequestsEnabled: true
+            CloudWatchMetricsEnabled: true
+            MetricName: AWSManagedRulesCommonRuleSet
+
+  #Web ACL Association
+  MyWebACLAssociation:
+    Type: AWS::WAFv2::WebACLAssociation
+    Properties:
+      ResourceArn: !Ref MyAppLoadBalancer #ALBのArnが入る
+      WebACLArn: !GetAtt MyWebACLForMyAppLoadBalancer.Arn #WebACLのWebACLArnが入る
+
